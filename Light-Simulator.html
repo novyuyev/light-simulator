@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reflection, Refraction, & Diffraction Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Prevent scrollbars from flashing during interaction */
+        }
+        .control-panel {
+            background-color: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center h-screen">
+
+    <div class="w-full max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-6 text-cyan-300">Wave Behavior Simulator</h1>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Controls and Counters -->
+            <div class="lg:col-span-1 bg-gray-800 p-6 rounded-2xl shadow-lg order-2 lg:order-1">
+                <h2 class="text-2xl font-bold mb-6 border-b border-gray-600 pb-3 text-gray-100">Controls</h2>
+                
+                <!-- Angle Control -->
+                <div class="mb-6">
+                    <label for="angleSlider" class="block mb-2 text-sm font-medium text-gray-300">Angle of Incidence: <span id="angleValue" class="font-bold text-cyan-400">45°</span></label>
+                    <input id="angleSlider" type="range" min="0" max="89" value="45" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <!-- Material Selector -->
+                <div class="mb-8">
+                    <label for="materialSelect" class="block mb-2 text-sm font-medium text-gray-300">Target Material</label>
+                    <select id="materialSelect" class="bg-gray-700 border border-gray-600 text-white text-sm rounded-lg focus:ring-cyan-500 focus:border-cyan-500 block w-full p-2.5">
+                        <option value="glass" selected>Glass Block</option>
+                        <option value="metal">Metal Mirror</option>
+                        <option value="slit">Narrow Slit</option>
+                    </select>
+                </div>
+                
+                <button id="shootButton" class="w-full bg-cyan-500 hover:bg-cyan-600 text-gray-900 font-bold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105">
+                    Shoot Light Ray
+                </button>
+
+                <!-- Counters -->
+                <div class="mt-8 pt-6 border-t border-gray-600">
+                     <h2 class="text-2xl font-bold mb-4 text-gray-100">Event Counters</h2>
+                     <div class="space-y-3">
+                        <div class="flex justify-between items-center bg-gray-700 p-3 rounded-lg">
+                            <span class="font-medium text-green-400">Reflection</span>
+                            <span id="reflectionCount" class="bg-gray-800 text-white text-sm font-semibold px-3 py-1 rounded-full">0</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-gray-700 p-3 rounded-lg">
+                            <span class="font-medium text-blue-400">Refraction</span>
+                            <span id="refractionCount" class="bg-gray-800 text-white text-sm font-semibold px-3 py-1 rounded-full">0</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-gray-700 p-3 rounded-lg">
+                            <span class="font-medium text-purple-400">Diffraction</span>
+                            <span id="diffractionCount" class="bg-gray-800 text-white text-sm font-semibold px-3 py-1 rounded-full">0</span>
+                        </div>
+                     </div>
+                </div>
+            </div>
+
+            <!-- Canvas for Simulation -->
+            <div class="lg:col-span-2 bg-gray-800 rounded-2xl shadow-lg aspect-w-16 aspect-h-9 order-1 lg:order-2 flex items-center justify-center p-2">
+                <canvas id="simulationCanvas" class="rounded-xl"></canvas>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        const angleSlider = document.getElementById('angleSlider');
+        const angleValue = document.getElementById('angleValue');
+        const materialSelect = document.getElementById('materialSelect');
+        const shootButton = document.getElementById('shootButton');
+        const reflectionCountEl = document.getElementById('reflectionCount');
+        const refractionCountEl = document.getElementById('refractionCount');
+        const diffractionCountEl = document.getElementById('diffractionCount');
+
+        // State
+        let angle = 45;
+        let material = 'glass';
+        let counts = { reflection: 0, refraction: 0, diffraction: 0 };
+        
+        // Refractive indices (n1 for air, n2 for glass)
+        const N1 = 1.0; 
+        const N2 = 1.5;
+
+        // --- Canvas and Drawing Setup ---
+        function setupCanvas() {
+            const container = canvas.parentElement;
+            const size = Math.min(container.clientWidth, container.clientHeight) * 0.95;
+            canvas.width = size;
+            canvas.height = size;
+            drawScene();
+        }
+
+        function drawScene() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw background
+            ctx.fillStyle = '#1f2937'; // bg-gray-800
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const materialType = materialSelect.value;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            // Draw the material at the center
+            if (materialType === 'glass') {
+                ctx.fillStyle = 'rgba(173, 216, 230, 0.4)'; // Light blue, semi-transparent
+                ctx.strokeStyle = 'rgba(173, 216, 230, 0.8)';
+                ctx.lineWidth = 2;
+                ctx.fillRect(0, centerY, canvas.width, centerY);
+                ctx.strokeRect(0, centerY, canvas.width, centerY);
+            } else if (materialType === 'metal') {
+                ctx.strokeStyle = '#c0c0c0'; // Silver
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(0, centerY);
+                ctx.lineTo(canvas.width, centerY);
+                ctx.stroke();
+            } else if (materialType === 'slit') {
+                const slitWidth = 20;
+                const barrierWidth = (canvas.width - slitWidth) / 2;
+                ctx.fillStyle = '#808080'; // Gray
+                ctx.fillRect(0, centerY - 5, barrierWidth, 10);
+                ctx.fillRect(centerX + slitWidth / 2, centerY - 5, barrierWidth, 10);
+            }
+
+            // Draw normal line
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(centerX, 0);
+            ctx.lineTo(centerX, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // --- Simulation Logic ---
+        function shootRay() {
+            drawScene();
+            const angleRad = (90 - angle) * (Math.PI / 180); // Convert angle from vertical to horizontal
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const rayLength = Math.min(centerX, centerY) * 1.2;
+
+            // 1. Draw Incident Ray
+            const startX = centerX - rayLength * Math.cos(angleRad);
+            const startY = centerY - rayLength * Math.sin(angleRad);
+            drawRay(startX, startY, centerX, centerY, '#FFFF00', 'Incident');
+
+            const materialType = materialSelect.value;
+            
+            if (materialType === 'glass') {
+                // 2a. Reflection for Glass
+                drawReflection(angleRad, rayLength, '#00FF00', 'Reflection');
+                counts.reflection++;
+                
+                // 2b. Refraction for Glass (Snell's Law)
+                drawRefraction(angleRad, rayLength, '#3498DB', 'Refraction');
+                counts.refraction++;
+
+            } else if (materialType === 'metal') {
+                // 2. Reflection for Metal
+                drawReflection(angleRad, rayLength, '#00FF00', 'Reflection');
+                counts.reflection++;
+
+            } else if (materialType === 'slit') {
+                // 2. Diffraction for Slit
+                drawDiffraction(centerX, centerY, '#9B59B6');
+                counts.diffraction++;
+            }
+            
+            updateCounters();
+        }
+
+        function drawRay(x1, y1, x2, y2, color, label) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Draw label
+            ctx.fillStyle = color;
+            ctx.font = '12px Inter';
+            ctx.save();
+            ctx.translate((x1 + x2) / 2, (y1 + y2) / 2);
+            ctx.rotate(Math.atan2(y2 - y1, x2 - x1));
+            ctx.fillText(label, -25, -10);
+            ctx.restore();
+        }
+        
+        function drawReflection(angleRad, length, color, label) {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const endX = centerX + length * Math.cos(angleRad);
+            const endY = centerY - length * Math.sin(angleRad);
+            drawRay(centerX, centerY, endX, endY, color, label);
+        }
+
+        function drawRefraction(angleRad, length, color, label) {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            // Snell's Law: n1 * sin(theta1) = n2 * sin(theta2)
+            const sinTheta1 = Math.sin(Math.PI / 2 - angleRad);
+            const sinTheta2 = (N1 / N2) * sinTheta1;
+            const theta2 = Math.asin(sinTheta2);
+            const refractedAngleRad = Math.PI / 2 - theta2;
+
+            const endX = centerX + length * Math.cos(refractedAngleRad);
+            const endY = centerY + length * Math.sin(refractedAngleRad);
+            drawRay(centerX, centerY, endX, endY, color, label);
+        }
+        
+        function drawDiffraction(x, y, color) {
+            const slitCenterY = y;
+            for (let i = 0; i < 15; i++) {
+                ctx.beginPath();
+                ctx.arc(x, slitCenterY, 10 + i * 15, -Math.PI / 2.5, Math.PI / 2.5);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.globalAlpha = 1 - i / 15;
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+        }
+
+
+        function updateCounters() {
+            reflectionCountEl.textContent = counts.reflection;
+            refractionCountEl.textContent = counts.refraction;
+            diffractionCountEl.textContent = counts.diffraction;
+        }
+
+        // --- Event Listeners ---
+        angleSlider.addEventListener('input', (e) => {
+            angle = e.target.value;
+            angleValue.textContent = `${angle}°`;
+        });
+
+        materialSelect.addEventListener('change', (e) => {
+            material = e.target.value;
+            drawScene();
+        });
+
+        shootButton.addEventListener('click', shootRay);
+        
+        window.addEventListener('resize', setupCanvas);
+
+        // Initial setup
+        setupCanvas();
+    </script>
+</body>
+</html>
